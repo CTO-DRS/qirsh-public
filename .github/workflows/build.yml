@@ -33,9 +33,17 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-      - name: Build release APKs (shrunk, split per ABI, debug-signed)
+      - name: Restore stable signing key
+        env:
+          KS_B64: ${{ secrets.QIRSH_KEYSTORE_B64 }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/qirsh.jks"
+          echo "QIRSH_KEYSTORE_PATH=$RUNNER_TEMP/qirsh.jks" >> "$GITHUB_ENV"
+      - name: Build release APKs (shrunk, split per ABI, signed with the Qirsh test key)
         working-directory: src
-        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
+        env:
+          QIRSH_KEYSTORE_PASSWORD: ${{ secrets.QIRSH_KEYSTORE_PASSWORD }}
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols --build-number=${{ github.run_number }}
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,4 +59,4 @@ jobs:
           (cd out && sha256sum *.apk > SHA256SUMS.txt && ls -l)
           gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" \
             --title "Qirsh $VER ($SHA)" \
-            --notes "Release-mode APKs from private source commit $SHA, one per CPU type. Most phones: arm64-v8a. Debug-signed, demo mode, simulated ledger."
+            --notes "DEMO ONLY, NO REAL MONEY. Optimized release build from private source commit $SHA, signed with the Qirsh test key (not a store key). One APK per CPU type; most phones need arm64-v8a. Updates install over each other from the first build signed with this key."
